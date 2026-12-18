@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="A rocket written out of the phrase “I choose to evolve.” in 44 languages. Generative canvas animation, about 27 seconds.">
+<meta name="theme-color" content="#060201">
+<meta name="color-scheme" content="dark">
+<title>Ascend — I choose to evolve</title>
+<style>
+  :root{
+    --ink:#060201; --cream:#ffe9c4; --muted:#dcc4a4; --gold:#fad40b; --amber:#f4a912; --ember:#ee6a16;
+    --line:rgba(250,212,11,.24); --glass:rgba(14,5,3,.66);
+    --ui:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--ink);overflow:hidden;color-scheme:dark}
+  canvas{display:block;width:100vw;height:100vh;height:100dvh;touch-action:manipulation;cursor:pointer}
+  .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+  #bar{
+    position:fixed;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);
+    width:min(760px,calc(100% - 24px));display:flex;align-items:center;gap:6px;padding:6px 18px 6px 8px;
+    border-radius:999px;background:var(--glass);border:1px solid var(--line);
+    -webkit-backdrop-filter:blur(14px) saturate(1.2);backdrop-filter:blur(14px) saturate(1.2);
+    font:500 13px/1.2 var(--ui);letter-spacing:.02em;color:var(--cream);
+    transition:opacity .35s ease,transform .35s ease;
+  }
+  #bar.idle{opacity:0;pointer-events:none;transform:translate(-50%,10px)}
+  #bar button{
+    flex:none;width:44px;height:44px;display:grid;place-items:center;padding:0;margin:0;border:0;border-radius:50%;
+    background:transparent;color:var(--cream);cursor:pointer;transition:background-color .2s ease,color .2s ease,transform .2s ease;
+  }
+  #bar button:hover{background:rgba(250,212,11,.14);color:#fff}
+  #bar button:active{transform:scale(.94)}
+  #bar button:disabled{opacity:.35;cursor:default;background:none}
+  #bar button.attn{color:var(--gold)}
+  #bar svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+  #bar svg .f{fill:currentColor;stroke:none}
+  #bar svg[hidden]{display:none}
+  #bar :focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+
+  #scrub{
+    --p:0%;flex:1 1 auto;min-width:60px;height:44px;margin:0 8px;background:transparent;cursor:pointer;
+    -webkit-appearance:none;appearance:none;
+  }
+  #scrub::-webkit-slider-runnable-track{height:4px;border-radius:2px;
+    background:linear-gradient(90deg,var(--ember),var(--gold)) 0/var(--p) 100% no-repeat,rgba(255,233,196,.24)}
+  #scrub::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;margin-top:-5px;border-radius:50%;
+    background:var(--gold);border:0;box-shadow:0 0 12px rgba(250,212,11,.65)}
+  #scrub::-moz-range-track{height:4px;border-radius:2px;background:rgba(255,233,196,.24)}
+  #scrub::-moz-range-progress{height:4px;border-radius:2px;background:linear-gradient(90deg,var(--ember),var(--gold))}
+  #scrub::-moz-range-thumb{width:14px;height:14px;border:0;border-radius:50%;background:var(--gold);box-shadow:0 0 12px rgba(250,212,11,.65)}
+
+  #chap{flex:none;min-width:104px;text-align:right;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+  @media (max-width:560px){#chap{display:none}#bar{padding-right:10px}}
+  @media (prefers-reduced-motion:reduce){#bar,#bar button{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="c" role="img" aria-label="Animated rocket made of the phrase “I choose to evolve.” written in 44 languages. It lifts off, flies through streams of words, and the camera finally zooms in on the English phrase on its hull."></canvas>
+
+<div id="bar" role="group" aria-label="Playback controls">
+  <button id="play" type="button" aria-label="Pause" title="Pause (Space)">
+    <svg id="ic-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5v14M15.5 5v14" stroke-width="2.6"/></svg>
+    <svg id="ic-play" viewBox="0 0 24 24" aria-hidden="true" hidden><path class="f" d="M8 5.2v13.6L19.2 12z"/></svg>
+  </button>
+  <button id="replay" type="button" aria-label="Replay from the start" title="Replay (R)">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.2 12.5a8 8 0 1 0 2.4-5.9"/><path d="M4 3.8v4.7h4.7"/></svg>
+  </button>
+  <input id="scrub" type="range" min="0" max="27" step="0.01" value="0" aria-label="Timeline">
+  <span id="chap" role="status" aria-live="polite"></span>
+  <button id="skip" type="button" aria-label="Skip to the phrase" title="Skip to the phrase (E)">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M5.5 5.6v12.8L14.8 12z"/><path d="M18.5 5v14" stroke-width="2.4"/></svg>
+  </button>
+</div>
+<noscript><p style="color:#ffe9c4;font:16px/1.5 system-ui;padding:24px">This animation needs JavaScript. It shows a rocket made of the phrase “I choose to evolve.” in 44 languages.</p></noscript>
+<script>
+"use strict";
+/* =====================================================================
+   I choose to evolve — a rocket made of the phrase, in 44 languages.
+   Self-contained: no libraries, no network. Click / Space / R replays.
+   ===================================================================== */
+
+/* ───────────── palette & phrases ───────────── */
+const PAL = ['#7a0a05', '#a51d0b', '#c9340f', '#e5481c', '#ee6a16', '#f08a14', '#f4a912', '#fad40b'];
+const TXT = ['#e5481c', '#ee6a16', '#f08a14', '#f4a912', '#fad40b', '#ffe066', '#fff0b0'];   // text colours, tail -> nose
+const PHRASES = [
+  ['en', 'I choose to evolve.'],
+  ['es', 'Elijo evolucionar.'], ['fr', "Je choisis d'évoluer."], ['de', 'Ich entscheide mich, mich weiterzuentwickeln.'],
+  ['it', 'Scelgo di evolvermi.'], ['pt', 'Eu escolho evoluir.'], ['nl', 'Ik kies ervoor om te evolueren.'],
+  ['sv', 'Jag väljer att utvecklas.'], ['no', 'Jeg velger å utvikle meg.'], ['fi', 'Valitsen kehittyä.'],
+  ['pl', 'Wybieram ewolucję.'], ['cs', 'Vybírám si vyvíjet se.'], ['ro', 'Aleg să evoluez.'], ['hu', 'Az evolúciót választom.'],
+  ['tr', 'Evrimleşmeyi seçiyorum.'], ['id', 'Aku memilih untuk berevolusi.'], ['tl', 'Pinipili kong umunlad.'],
+  ['eo', 'Mi elektas evolui.'], ['la', 'Evolvere eligo.'], ['el', 'Επιλέγω να εξελιχθώ.'],
+  ['ru', 'Я выбираю эволюционировать.'], ['uk', 'Я обираю еволюціонувати.'], ['ar', 'أختار أن أتطور.'],
+  ['he', 'אני בוחר להתפתח.'], ['fa', 'من انتخاب می‌کنم که تکامل یابم.'], ['hi', 'मैं विकसित होना चुनता हूँ।'],
+  ['mr', 'मी विकसित होणे निवडतो.'], ['bn', 'আমি বিকশিত হতে বেছে নিই।'], ['pa', 'ਮੈਂ ਵਿਕਸਤ ਹੋਣਾ ਚੁਣਦਾ ਹਾਂ।'],
+  ['gu', 'હું વિકસવાનું પસંદ કરું છું.'], ['ta', 'நான் பரிணமிக்கத் தேர்ந்தெடுக்கிறேன்.'],
+  ['te', 'నేను పరిణామం చెందడాన్ని ఎంచుకుంటాను.'], ['kn', 'ನಾನು ವಿಕಸನಗೊಳ್ಳಲು ಆರಿಸುತ್ತೇನೆ.'],
+  ['ml', 'ഞാൻ പരിണമിക്കാൻ തിരഞ്ഞെടുക്കുന്നു.'], ['si', 'මම පරිණාමය වීමට තෝරා ගනිමි.'],
+  ['th', 'ฉันเลือกที่จะพัฒนา'], ['lo', 'ຂ້ອຍເລືອກທີ່ຈະພັດທະນາ'], ['km', 'ខ្ញុំជ្រើសរើសវិវត្ត។'],
+  ['zh', '我选择进化。'], ['ja', '私は進化することを選ぶ。'], ['ko', '나는 진화하기로 선택한다.'],
+  ['vi', 'Tôi chọn tiến hóa.'], ['ka', 'მე ვირჩევ ევოლუციას.'], ['hy', 'Ես ընտրում եմ զարգանալ։'],
+];
+const NLANG = PHRASES.length;
+const ENGLISH = PHRASES[0][1];
+
+/* ───────────── helpers ───────────── */
+function rng(seed) { return function () { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const R = rng(20261218);
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const smooth = x => { x = clamp(x); return x * x * (3 - 2 * x); };
+const lerp = (a, b, t) => a + (b - a) * t;
+function fitPx(text, px, weight, style, maxW) {
+  ctx.font = `${style}${weight} ${px}px ${FONT}`;
+  const w = ctx.measureText(text).width;
+  return w > maxW ? px * maxW / w : px;
+}
+const FONT = '"Iowan Old Style","Times New Roman","Noto Serif",serif';
+
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const bl = document.createElement('canvas'), bctx = bl.getContext('2d');
+let W = 0, H = 0, F = 0, UI = 1, dF = 1.2, dirty = true;
+
+/* ───────────── text sprites ───────────── */
+const SH = 80;
+const sprites = [];
+function mkSprite(text, color, h = SH, glow = false) {
+  const m = document.createElement('canvas').getContext('2d');
+  m.font = `600 ${h * 0.56}px ${FONT}`;
+  const tw = Math.ceil(m.measureText(text).width) + Math.round(h * 0.18);
+  const c = document.createElement('canvas'); c.width = tw; c.height = h;
+  const g = c.getContext('2d');
+  g.font = `600 ${h * 0.56}px ${FONT}`; g.textBaseline = 'middle'; g.textAlign = 'center';
+  if (glow) { g.shadowColor = 'rgba(255,170,40,0.9)'; g.shadowBlur = h * 0.12; }
+  g.fillStyle = color; g.fillText(text, tw / 2, h / 2 + h * 0.025);
+  return c;
+}
+function buildSprites() {
+  PHRASES.forEach(([lang, txt]) => {
+    const base = mkSprite(txt, '#fff');
+    const s = { lang, w: base.width, h: SH, aspect: base.width / SH, c: TXT.map(col => mkSprite(txt, col)) };
+    sprites.push(s);
+  });
+}
+
+/* ───────────── rocket geometry (local space: z up, axis = z) ───────────── */
+const PROF = [];                      // [h, r, cumulative arc length]
+(function () {
+  const pts = [[0.0, 0.82], [0.18, 0.7], [0.42, 0.6], [0.5, 0.64], [0.62, 0.9], [0.8, 0.96], [4.9, 0.96]];
+  for (let i = 1; i <= 70; i++) { const u = i / 70; pts.push([4.9 + 2.9 * u, 0.96 * Math.pow(1 - u * u, 0.55)]); }
+  const dense = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i], b = pts[i + 1], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.02));
+    for (let k = 0; k < n; k++) dense.push([lerp(a[0], b[0], k / n), lerp(a[1], b[1], k / n)]);
+  }
+  dense.push(pts[pts.length - 1]);
+  let L = 0;
+  dense.forEach((p, i) => { if (i) L += Math.hypot(p[0] - dense[i - 1][0], p[1] - dense[i - 1][1]); PROF.push([p[0], p[1], L]); });
+})();
+const PROF_LEN = PROF[PROF.length - 1][2];
+function prof(s) {                    // arc length -> [h, r]
+  s = clamp(s, 0, PROF_LEN); let lo = 0, hi = PROF.length - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (PROF[m][2] < s) lo = m; else hi = m; }
+  const a = PROF[lo], b = PROF[hi], u = (s - a[2]) / Math.max(1e-9, b[2] - a[2]);
+  return [lerp(a[0], b[0], u), Math.max(0.03, lerp(a[1], b[1], u))];
+}
+function sOfH(h) { for (let i = 1; i < PROF.length; i++) if (PROF[i][0] >= h) return PROF[i][2]; return PROF_LEN; }
+const body = (th, s) => { const p = prof(s); return [p[1] * Math.cos(th), p[1] * Math.sin(th), p[0]]; };
+
+const DS = 0.075;                                              // ring / row spacing shared by every word
+const HERO = { th: Math.PI * 0.5, h: 2.75, width: 0.33 };      // width is set from the sprite at boot        // the big English phrase on the hull
+const PORTS = [[HERO.th, 4.35], [HERO.th + 1.25, 4.35], [HERO.th - 1.25, 4.35]];
+const PORT_R = 0.21;
+
+const words = [];                     // {o,X,Y (3D), sp, ci, two, sx, sw, back}
+let heroSprite = null, heroHh = 0.37;
+function layout() {
+  const ds = DS, nRing = Math.floor(PROF_LEN / ds);
+  // body rings
+  for (let j = 0; j < nRing; j++) {
+    const sMid = (j + 0.5) * ds, pm = prof(sMid), r = pm[1], h = pm[0];
+    if (h < 0.55) {}                                        // keep the engine bell text too
+    const items = []; let sum = 0, last = -1;
+    const circ = 2 * Math.PI;
+    while (sum < circ) {
+      let k; do { k = Math.floor(R() * PHRASES.length); } while (k === last); last = k;
+      const dth = sprites[k].aspect * ds * 0.74 / Math.max(0.12, r);
+      items.push({ k, dth }); sum += dth * 1.06;
+    }
+    const scale = circ / items.reduce((a, b) => a + b.dth * 1.06, 0);
+    let th = R() * 6.28;
+    items.forEach(it => {
+      const span = it.dth * scale, thc = th + span / 2;
+      // leave room for the hero decal and the portholes
+      const dHero = Math.abs(Math.atan2(Math.sin(thc - HERO.th), Math.cos(thc - HERO.th)));
+      const inHero = Math.abs(h - HERO.h) < DS * 0.9 && dHero < (HERO.width / 0.96) / 2 + 0.04;
+      const inPort = PORTS.some(p => { const dth = Math.atan2(Math.sin(thc - p[0]), Math.cos(thc - p[0])); return Math.hypot(dth * r, h - p[1]) < PORT_R + 0.1; });
+      if (!inHero && !inPort) {
+        const o = body(th, sMid + ds / 2), X = body(th + span, sMid + ds / 2), Y = body(th, sMid - ds / 2);
+        words.push({ o, X: X.map((v, i) => v - o[i]), Y: Y.map((v, i) => v - o[i]), sp: sprites[it.k], ci: clamp(Math.round(h / 7.6 * 6 + (R() - 0.5) * 2.2), 0, 6), two: false, jit: [R() - 0.5, R() - 0.5, R() - 0.5] });
+      }
+      th += span * 1.06;
+    });
+  }
+  // fins: four swept fins of text, rows run outward
+  for (let f = 0; f < 4; f++) {
+    const phi = f * Math.PI / 2 + Math.PI / 4, c = Math.cos(phi), s = Math.sin(phi);
+    const P = (rad, h) => [rad * c, rad * s, h];
+    for (let h = 0.25 + ds; h < 2.3; h += ds) {
+      const rOut = 0.96 + 1.35 * Math.pow(Math.max(0, 1 - (h - 0.25) / 2.0), 1.1);
+      let rad = 0.96, last = -1;
+      while (rad < rOut - 0.3) {
+        let k; do { k = Math.floor(R() * PHRASES.length); } while (k === last); last = k;
+        const len = sprites[k].aspect * ds * 0.74;
+        if (rad + len > rOut) break;
+        const o = P(rad, h), X = P(rad + len, h), Y = P(rad, h - ds);
+        words.push({ o, X: X.map((v, i) => v - o[i]), Y: Y.map((v, i) => v - o[i]), sp: sprites[k], ci: clamp(Math.round(h / 7.6 * 6 + 1 + (R() - 0.5) * 2), 0, 6), two: true, jit: [R() - 0.5, R() - 0.5, R() - 0.5] });
+        rad += len * 1.08;
+      }
+    }
+  }
+  // hero decal: the English phrase, wrapped round the hull in curved slices
+  const N = 6, span = HERO.width / 0.96, sMid = sOfH(HERO.h), hs = DS / 2;
+  for (let i = 0; i < N; i++) {
+    const a = HERO.th - span / 2 + span * i / N, b = HERO.th - span / 2 + span * (i + 1) / N;
+    const o = body(a, sMid + hs), X = body(b, sMid + hs), Y = body(a, sMid - hs);
+    const sw = heroSprite.width / N;
+    words.push({ o, X: X.map((v, k) => v - o[k]), Y: Y.map((v, k) => v - o[k]), hero: { sx: i * sw, sw }, sp: { w: sw, h: heroSprite.height }, ci: 6, two: false, jit: [0, 0, 0] });
+  }
+}
+
+/* ───────────── background / flame data ───────────── */
+const streaks = [], drift = [], flame = [], flameWords = [], stars = [], tiny = [];
+for (let i = 0; i < 260; i++) streaks.push({ a: R() * 6.28, r: 2.2 + R() * 11, z: R() * 48, c: Math.floor(R() * 5) + 3, len: 0.5 + R() * 1.2 });
+for (let i = 0; i < 150; i++) drift.push({ a: R() * 6.28, r: 3.2 + R() * 12, z: R() * 48, k: Math.floor(R() * PHRASES.length), ci: Math.floor(R() * 5), rot: (R() - 0.5) * 0.8, sz: 0.1 + R() * 0.12 });
+for (let i = 0; i < 1100; i++) flame.push({ p: R(), a: R() * 6.28, rr: Math.sqrt(R()), sp: 0.7 + R() * 0.6, sz: 1 + R() * 2.2 });
+for (let i = 0; i < 46; i++) flameWords.push({ p: R(), a: R() * 6.28, rr: R() * 0.8, k: Math.floor(R() * PHRASES.length), sp: 0.5 + R() * 0.5 });
+for (let i = 0; i < 70; i++) stars.push({ x: R(), y: R(), s: 5 + R() * 11, p: R() * 6.28, f: 0.8 + R() * 2.2, col: ['#fff4c2', '#ffd27a', '#ff9b5e', '#ffffff', '#ffc040'][Math.floor(R() * 5)] });
+for (let i = 0; i < 260; i++) tiny.push({ x: R(), y: R(), a: 0.2 + R() * 0.6, p: R() * 6.28 });
+
+// distance flown (integral of speed) so the streaming background is a pure function of time
+const END = 27;
+const speedAt = t => 11 * smooth(t / 3.2) * (1 - 0.93 * smooth((t - 19) / 6));
+const FLOWTAB = []; (function () { let s = 0; for (let i = 0; i <= 60 * 40; i++) { FLOWTAB.push(s); s += speedAt(i / 60) / 60; } })();
+const flown = t => { const x = clamp(t, 0, 39.9) * 60, i = Math.floor(x); return lerp(FLOWTAB[i], FLOWTAB[i + 1], x - i); };
+
+/* ───────────── camera ───────────── */
+function camKeys() {
+  return [
+    { t: 0, d: 11.5, p: -0.20, z: 2.0, l: 0 },
+    { t: 3, d: 10.0, p: -0.06, z: 3.3, l: 0 },
+    { t: 7, d: 8.6, p: 0.12, z: 4.2, l: 0 },
+    { t: 10.5, d: 4.8, p: 0.30, z: 6.2, l: 0 },
+    { t: 14, d: 5.4, p: 0.08, z: 3.2, l: 0 },
+    { t: 17, d: 7.2, p: 0.10, z: 3.6, l: 0 },
+    { t: 20, d: 4.6, p: 0.03, z: 2.9, l: 0.5 },
+    { t: 23.5, d: Math.max(dF * 5, 0.9), p: 0.0, z: HERO.h, l: 1 },
+    { t: END, d: dF, p: 0.0, z: HERO.h, l: 1 },
+  ];
+}
+let KEYS = camKeys();
+function hermite(a, b, ma, mb, dt, u) {
+  const u2 = u * u, u3 = u2 * u;
+  return (2 * u3 - 3 * u2 + 1) * a + (u3 - 2 * u2 + u) * dt * ma + (-2 * u3 + 3 * u2) * b + (u3 - u2) * dt * mb;
+}
+function camParams(t) {
+  t = clamp(t, 0, END);
+  let i = 0; while (i < KEYS.length - 2 && t > KEYS[i + 1].t) i++;
+  const a = KEYS[i], b = KEYS[i + 1], dt = b.t - a.t, u = (t - a.t) / dt;
+  const pr = KEYS[Math.max(0, i - 1)], nx = KEYS[Math.min(KEYS.length - 1, i + 2)];
+  const out = {};
+  for (const k of ['d', 'p', 'z', 'l']) {
+    const f = k === 'd' ? Math.log : (x => x);
+    const ma = i === 0 ? 0 : (f(b[k]) - f(pr[k])) / (b.t - pr.t);
+    const mb = i + 2 >= KEYS.length ? 0 : (f(nx[k]) - f(a[k])) / (nx.t - a.t);
+    let v = hermite(f(a[k]), f(b[k]), ma, mb, dt, u);
+    out[k] = k === 'd' ? Math.exp(v) : v;
+  }
+  out.l = clamp(out.l); out.d = Math.max(out.d, dF * 0.98);
+  return out;
+}
+function setupCam(t) {
+  const p = camParams(t);
+  const u = clamp(t / 23);
+  const psi = HERO.th + Math.PI * 2 * 1.25 * (1 - u) * (1 - u);     // orbit that decelerates until the hero faces us
+  const ax = [0, 0, p.z], hs = [0.96 * Math.cos(HERO.th), 0.96 * Math.sin(HERO.th), HERO.h];
+  const tgt = [lerp(ax[0], hs[0], p.l), lerp(ax[1], hs[1], p.l), lerp(ax[2], hs[2], p.l)];
+  const cp = Math.cos(p.p), sp = Math.sin(p.p);
+  const C = [tgt[0] + p.d * cp * Math.cos(psi), tgt[1] + p.d * cp * Math.sin(psi), tgt[2] + p.d * sp];
+  let f = [tgt[0] - C[0], tgt[1] - C[1], tgt[2] - C[2]]; const fl = Math.hypot(...f); f = f.map(v => v / fl);
+  let r = [f[1], -f[0], 0]; const rl = Math.hypot(...r) || 1; r = r.map(v => v / rl);
+  const up = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+  return { C, f, r, u: up, d: p.d, cx: W / 2, cy: H / 2, tz: p.z };
+}
+function proj(cam, P) {
+  const dx = P[0] - cam.C[0], dy = P[1] - cam.C[1], dz = P[2] - cam.C[2];
+  const xc = dx * cam.r[0] + dy * cam.r[1] + dz * cam.r[2];
+  const yc = dx * cam.u[0] + dy * cam.u[1] + dz * cam.u[2];
+  const zc = dx * cam.f[0] + dy * cam.f[1] + dz * cam.f[2];
+  return [cam.cx + F * xc / zc, cam.cy - F * yc / zc, zc];
+}
+
+/* ───────────── drawing ───────────── */
+function star(x, y, s, col, a) {
+  ctx.globalAlpha = a; ctx.fillStyle = col;
+  ctx.beginPath(); ctx.moveTo(x, y - s); ctx.quadraticCurveTo(x, y, x + s * 0.8, y);
+  ctx.quadraticCurveTo(x, y, x, y + s); ctx.quadraticCurveTo(x, y, x - s * 0.8, y);
+  ctx.quadraticCurveTo(x, y, x, y - s); ctx.fill();
+}
+const FLAMECOL = [[255, 250, 220], [255, 224, 102], [244, 169, 18], [238, 106, 22], [229, 72, 28], [122, 10, 5]];
+function flameColor(age) {
+  const x = clamp(age) * (FLAMECOL.length - 1), i = Math.min(FLAMECOL.length - 2, Math.floor(x)), u = x - i;
+  const a = FLAMECOL[i], b = FLAMECOL[i + 1];
+  return `rgb(${(a[0] + (b[0] - a[0]) * u) | 0},${(a[1] + (b[1] - a[1]) * u) | 0},${(a[2] + (b[2] - a[2]) * u) | 0})`;
+}
+
+function render(t, now) {
+  const tl = clamp(t, 0, END);
+  const cam = setupCam(tl);
+  const gather = 1 - Math.pow(1 - clamp(tl / 2.6), 3);
+  const v = speedAt(tl), vN = v / 11;
+  const S = flown(tl);
+
+  /* background */
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  let g = ctx.createRadialGradient(W / 2, H * 0.5, 40, W / 2, H * 0.5, Math.max(W, H) * 0.75);
+  g.addColorStop(0, '#1d0805'); g.addColorStop(0.5, '#0a0302'); g.addColorStop(1, '#020000');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  const atmos = 0.6 * (1 - smooth(tl / 13));                      // warm horizon glow fades as we leave the ground
+  if (atmos > 0.01) {
+    g = ctx.createLinearGradient(0, H * 0.45, 0, H); g.addColorStop(0, 'rgba(238,106,22,0)'); g.addColorStop(1, `rgba(238,106,22,${atmos})`);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  }
+  tiny.forEach(s => { ctx.globalAlpha = s.a * (0.6 + 0.4 * Math.sin(now * 1.3 + s.p)); ctx.fillStyle = '#ffd9a0'; ctx.fillRect(s.x * W, s.y * H, 1.5 * UI, 1.5 * UI); });
+
+  /* speed streaks */
+  ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
+  streaks.forEach(s => {
+    const z = (((s.z - S) % 48) + 48) % 48 - 24 + 3;
+    const x = s.r * Math.cos(s.a), y = s.r * Math.sin(s.a), len = 0.06 + v * 0.07 * s.len;
+    const a = proj(cam, [x, y, z]), b = proj(cam, [x, y, z + len]);
+    if (a[2] < 0.3 || b[2] < 0.3) return;
+    ctx.globalAlpha = 0.5 * clamp(1 - Math.abs(z - 3) / 24) * (0.3 + 0.7 * vN + 0.2);
+    ctx.strokeStyle = PAL[s.c]; ctx.lineWidth = Math.max(1, 2.2 * UI * clamp(6 / a[2], 0.4, 2.5));
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+  });
+  ctx.globalCompositeOperation = 'source-over';
+
+  /* drifting language fragments rushing past */
+  drift.forEach(d => {
+    const z = (((d.z - S) % 48) + 48) % 48 - 24 + 3;
+    const q = proj(cam, [d.r * Math.cos(d.a), d.r * Math.sin(d.a), z]); if (q[2] < 0.6) return;
+    const sp = sprites[d.k], sc = F * d.sz / q[2] / sp.h;
+    if (sc * sp.h < 4) return;
+    ctx.setTransform(sc, 0, 0, sc, q[0], q[1]); ctx.rotate(d.rot);
+    ctx.globalAlpha = 0.5 * clamp(1 - Math.abs(z - 3) / 22) * smooth(gather * 2 - 0.5);
+    ctx.drawImage(sp.c[d.ci], -sp.w / 2, -sp.h / 2);
+  });
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+
+  /* flame (behind the rocket, drawn first) */
+  const fLen = 0.9 + 3.4 * clamp(0.25 + vN) * (0.92 + 0.08 * Math.sin(now * 30)), fAmt = smooth(tl / 1.2);
+  const nz = proj(cam, [0, 0, -0.1]);
+  if (nz[2] > 0.2) {
+    const gr = F * 2.6 / nz[2];
+    g = ctx.createRadialGradient(nz[0], nz[1], 0, nz[0], nz[1], gr);
+    g.addColorStop(0, 'rgba(255,224,102,0.55)'); g.addColorStop(0.4, 'rgba(238,106,22,0.22)'); g.addColorStop(1, 'rgba(122,10,5,0)');
+    ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = fAmt * (0.35 + 0.65 * clamp(0.3 + vN)); ctx.fillStyle = g; ctx.fillRect(nz[0] - gr, nz[1] - gr, gr * 2, gr * 2);
+  }
+  ctx.globalCompositeOperation = 'lighter';
+  flame.forEach(p => {
+    const age = (now * p.sp * 1.6 + p.p) % 1;
+    const rad = 0.66 * Math.pow(1 - age, 0.8) * p.rr * (1 + 0.15 * Math.sin(now * 20 + p.a * 3));
+    const q = proj(cam, [rad * Math.cos(p.a + age * 2), rad * Math.sin(p.a + age * 2), -0.05 - age * fLen]);
+    if (q[2] < 0.3) return;
+    ctx.globalAlpha = fAmt * Math.pow(1 - age, 0.8) * 1.0; ctx.fillStyle = flameColor(age * 0.9);
+    const s = p.sz * 2.6 * UI * clamp(9 / q[2], 0.6, 4) * (1 - age * 0.55); ctx.fillRect(q[0] - s / 2, q[1] - s / 2, s, s);
+  });
+  flameWords.forEach(w => {
+    const age = (now * w.sp * 0.7 + w.p) % 1, rad = 0.5 * (1 - age) * w.rr;
+    const q = proj(cam, [rad * Math.cos(w.a), rad * Math.sin(w.a), -0.2 - age * fLen * 1.1]); if (q[2] < 0.4) return;
+    const sp = sprites[w.k], sc = F * 0.13 / q[2] / sp.h; if (sc * sp.h < 4) return;
+    ctx.setTransform(sc, 0, 0, sc, q[0], q[1]); ctx.globalAlpha = fAmt * Math.pow(1 - age, 1.6) * 0.85;
+    ctx.drawImage(sp.c[Math.min(6, 4 + Math.floor(age * 3))], -sp.w / 2, -sp.h / 2);
+  });
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-over';
+
+  /* rocket words */
+  const items = []; let zmin = 1e9, zmax = -1e9;
+  const off = (1 - gather) * (1 - gather) * 5;
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i];
+    const ox = w.o[0] + w.jit[0] * off, oy = w.o[1] + w.jit[1] * off, oz = w.o[2] + w.jit[2] * off;
+    const po = proj(cam, [ox, oy, oz]), px = proj(cam, [ox + w.X[0], oy + w.X[1], oz + w.X[2]]), py = proj(cam, [ox + w.Y[0], oy + w.Y[1], oz + w.Y[2]]);
+    if (po[2] < 0.025 || px[2] < 0.025 || py[2] < 0.025) continue;
+    const ax = px[0] - po[0], ay = px[1] - po[1], cx = py[0] - po[0], cy = py[1] - po[1];
+    const det = ax * cy - ay * cx;
+    if (!w.two && det < 0) continue;                              // far side of the hull: hidden anyway
+    const zc = (po[2] + px[2]) * 0.5; zmin = Math.min(zmin, zc); zmax = Math.max(zmax, zc);
+    items.push({ w, po, ax, ay, cx, cy, det, zc });
+  }
+  items.sort((a, b) => b.zc - a.zc);
+  const zr = Math.max(0.001, zmax - zmin), appear = clamp(gather * 1.6);
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i], w = it.w, sp = w.sp;
+    let { ax, ay, cx, cy } = it, ox = it.po[0], oy = it.po[1];
+    if (it.det < 0) { ox += ax; oy += ay; ax = -ax; ay = -ay; }
+    const fog = 1 - 0.45 * ((it.zc - zmin) / zr);
+    ctx.setTransform(ax / sp.w, ay / sp.w, cx / sp.h, cy / sp.h, ox, oy);
+    ctx.globalAlpha = appear * (w.hero ? 1 : fog);
+    if (w.hero) ctx.drawImage(heroSprite, w.hero.sx, 0, w.hero.sw + 1, heroSprite.height, 0, 0, w.hero.sw + 1, heroSprite.height);
+    else ctx.drawImage(sp.c[w.ci], 0, 0);
+  }
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+
+  /* portholes + decal rules (front side only) */
+  ctx.globalCompositeOperation = 'lighter';
+  const pulse = 0.85 + 0.15 * Math.sin(now * 2.2);
+  PORTS.forEach(([th, hp]) => {
+    const n = [Math.cos(th), Math.sin(th), 0], P0 = [0.96 * n[0], 0.96 * n[1], hp];
+    if (n[0] * (cam.C[0] - P0[0]) + n[1] * (cam.C[1] - P0[1]) <= 0) return;
+    const pts = [];
+    for (let k = 0; k < 40; k++) { const a = k / 40 * 6.283, t2 = th + Math.cos(a) * PORT_R / 0.96; pts.push(proj(cam, [0.96 * Math.cos(t2), 0.96 * Math.sin(t2), hp + Math.sin(a) * PORT_R])); }
+    if (pts.some(q => q[2] < 0.15)) return;
+    const c0 = proj(cam, P0), rr = F * PORT_R / c0[2];
+    const gg = ctx.createRadialGradient(c0[0], c0[1], 0, c0[0], c0[1], rr);
+    gg.addColorStop(0, '#fff0b0'); gg.addColorStop(0.6, '#f4a912'); gg.addColorStop(1, '#c9340f');
+    ctx.globalAlpha = 0.9 * pulse * appear; ctx.fillStyle = gg; ctx.beginPath(); pts.forEach((q, k) => k ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.closePath(); ctx.fill();
+    ctx.globalAlpha = appear; ctx.strokeStyle = '#ffd24a'; ctx.lineWidth = Math.max(1.5, rr * 0.12); ctx.stroke();
+  });
+  ctx.globalCompositeOperation = 'source-over';
+
+  /* bloom */
+  bctx.setTransform(1, 0, 0, 1, 0, 0); bctx.globalAlpha = 1; bctx.filter = 'blur(10px) brightness(1.15)';
+  bctx.clearRect(0, 0, bl.width, bl.height); bctx.drawImage(cv, 0, 0, bl.width, bl.height); bctx.filter = 'none';
+  ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.9; ctx.drawImage(bl, 0, 0, W, H); ctx.globalCompositeOperation = 'source-over';
+
+  /* sparkles */
+  stars.forEach(s => {
+    const tw = Math.max(0, Math.sin(now * s.f + s.p));
+    star(s.x * W + Math.sin(now * 0.2 + s.p) * 6, s.y * H + Math.cos(now * 0.17 + s.p) * 6, s.s * UI * (0.5 + 0.7 * tw), s.col, 0.25 + 0.75 * tw);
+  });
+
+  /* vignette */
+  g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
+  g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0.5)');
+  ctx.globalAlpha = 1; ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+
+  ctx.globalAlpha = 1; ctx.textAlign = 'start';
+}
+
+/* ───────────── sizing / driver ───────────── */
+function resize() {
+  const cw = innerWidth, ch = innerHeight;
+  let dpr = Math.min(devicePixelRatio || 1, 2);
+  dpr *= Math.min(1, Math.sqrt(2.4e6 / (cw * ch * dpr * dpr)));          // cap total pixels so it stays smooth
+  W = Math.round(cw * dpr); H = Math.round(ch * dpr); cv.width = W; cv.height = H;
+  bl.width = Math.max(2, W >> 2); bl.height = Math.max(2, H >> 2);
+  F = Math.min(H * 0.62, W * 1.25);
+  UI = clamp(Math.min(cw / 900, ch / 1100), 0.4, 1.4) * dpr;
+  dF = Math.max(0.06, F * HERO.width / (0.6 * W));   // phrase ends up ~60% of the screen width
+  KEYS = camKeys(); dirty = true;
+}
+/* playback state: the picture is a pure function of the playhead, so pause / scrub / skip are exact */
+const $ = id => document.getElementById(id);
+const bar = $('bar'), btnPlay = $('play'), btnReplay = $('replay'), btnSkip = $('skip'), scrub = $('scrub'), chap = $('chap');
+const CHAPTERS = [[0, 'Ignition'], [5, 'Ascent'], [10, 'Nose cone'], [14, 'Cruise'], [19, 'Approach'], [23, 'The phrase']];
+const reduceMQ = matchMedia('(prefers-reduced-motion: reduce)');
+let playhead = 0, playing = true, anim = 0, last = null, idleTimer = 0, lastChap = '', lastPlay = null, lastP = -1, lastEnded = false;
+
+function chapterAt(t) { let n = CHAPTERS[0][1]; for (const c of CHAPTERS) if (t >= c[0]) n = c[1]; return n; }
+function setPlaying(p) { playing = p; dirty = true; showBar(); }
+function toggle() { if (playhead >= END && !playing) playhead = 0; setPlaying(!playing); }
+function replay() { playhead = 0; anim = 0; setPlaying(true); }
+function seek(t) { playhead = clamp(t, 0, END); dirty = true; showBar(); }
+function skip() { seek(END); }
+function showBar() {
+  bar.classList.remove('idle'); clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => { if (playing && playhead < END && !bar.matches(':hover') && !bar.contains(document.activeElement)) bar.classList.add('idle'); }, 3200);
+}
+function syncUI() {
+  const p = (playhead / END * 100).toFixed(1) + '%';
+  if (p !== lastP) { lastP = p; scrub.style.setProperty('--p', p); scrub.value = playhead; }
+  const c = reduceMQ.matches && !playing && playhead >= END ? 'Final frame · motion reduced' : chapterAt(playhead);
+  if (c !== lastChap) { lastChap = c; chap.textContent = c; }
+  if (playing !== lastPlay) {
+    lastPlay = playing;
+    $('ic-pause').toggleAttribute('hidden', !playing); $('ic-play').toggleAttribute('hidden', playing);   // SVG has no .hidden property
+    btnPlay.setAttribute('aria-label', playing ? 'Pause' : 'Play'); btnPlay.title = (playing ? 'Pause' : 'Play') + ' (Space)';
+  }
+  const ended = playhead >= END; if (ended !== lastEnded) { lastEnded = ended; if (ended) showBar(); }
+  btnReplay.classList.toggle('attn', ended); btnSkip.disabled = playhead >= END;
+}
+function frame(ts) {
+  if (last === null) last = ts;
+  const dt = Math.min(0.1, (ts - last) / 1000); last = ts;
+  if (playing) { anim += dt; playhead = Math.min(END, playhead + dt); }
+  if (!window.__hold && (playing || dirty)) { render(playhead, anim); dirty = false; }
+  syncUI(); requestAnimationFrame(frame);
+}
+addEventListener('resize', () => { resize(); });
+btnPlay.addEventListener('click', toggle);
+btnReplay.addEventListener('click', replay);
+btnSkip.addEventListener('click', skip);
+scrub.addEventListener('input', () => { seek(+scrub.value); });
+cv.addEventListener('click', () => { toggle(); showBar(); });
+['pointermove', 'pointerdown', 'focusin'].forEach(ev => addEventListener(ev, showBar));
+addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const inField = e.target instanceof HTMLButtonElement || e.target instanceof HTMLInputElement;
+  if (e.code === 'Space' && !inField) { e.preventDefault(); toggle(); }
+  else if (e.key === 'r' || e.key === 'R') replay();
+  else if (e.key === 'e' || e.key === 'E') skip();
+  else if (e.key === 'ArrowRight' && !inField) seek(playhead + 2);
+  else if (e.key === 'ArrowLeft' && !inField) seek(playhead - 2);
+  showBar();
+});
+reduceMQ.addEventListener && reduceMQ.addEventListener('change', e => { if (e.matches) setPlaying(false); });
+
+window.renderAt = (t) => { render(t, t); return { words: words.length, langs: NLANG, W, H, dF }; };
+
+(async function boot() {
+  try { await document.fonts.ready; } catch (e) {}
+  buildSprites();
+  heroSprite = mkSprite(ENGLISH, '#fff4c8', 200, true);
+  HERO.width = heroSprite.width / heroSprite.height * DS * 0.70;          // same scale as the ring words (aspect x row height x 0.70)
+  HERO.h = prof((Math.round(sOfH(HERO.h) / DS - 0.5) + 0.5) * DS)[0];      // snap to a ring row so it lines up with its neighbours
+  resize(); layout();
+  window.ready = true;
+  if (reduceMQ.matches) { playhead = END; setPlaying(false); }          // respect reduced motion: show the final frame, wait for Play
+  showBar(); requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
